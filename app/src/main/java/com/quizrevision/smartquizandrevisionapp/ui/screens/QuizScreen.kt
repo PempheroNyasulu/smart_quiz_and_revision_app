@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,37 +19,68 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppCard
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppTopBar
 import com.quizrevision.smartquizandrevisionapp.ui.components.PrimaryButton
 import com.quizrevision.smartquizandrevisionapp.ui.components.ThinProgressBar
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.QuizUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.QuizViewModel
 
-/**
- * Quiz screen implementing question flow, answer submission, and automatic marking.
- */
 @Composable
 fun QuizScreen(
-    topicId: String,
+    viewModel: QuizViewModel,
     onExit: () -> Unit,
     onAboutClick: () -> Unit,
     onQuizComplete: (score: Int, total: Int) -> Unit
 ) {
-    val questions = remember(topicId) { SampleData.questionsFor(topicId) }
-    val topicName = remember(topicId) { SampleData.topicName(topicId) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var currentIndex by remember { mutableIntStateOf(0) }
-    var selectedOption by remember { mutableStateOf<Int?>(null) }
-    var correctCount by remember { mutableIntStateOf(0) }
-    var hasSubmittedCurrent by remember { mutableStateOf(false) }
+    QuizScreenContent(
+        uiState = uiState,
+        onExit = onExit,
+        onAboutClick = onAboutClick,
+        onOptionSelected = { viewModel.selectOption(it) },
+        onSubmitAnswer = { viewModel.submitAnswer() },
+        onNextQuestion = { viewModel.nextQuestion(onQuizComplete) }
+    )
+}
 
-    if (questions.isEmpty()) {
+@Composable
+fun QuizScreenContent(
+    uiState: QuizUiState,
+    onExit: () -> Unit,
+    onAboutClick: () -> Unit,
+    onOptionSelected: (Int) -> Unit,
+    onSubmitAnswer: () -> Unit,
+    onNextQuestion: () -> Unit
+) {
+    if (uiState.isLoading) {
         Scaffold(
             containerColor = AppBackground,
             topBar = {
                 AppTopBar(
-                    title = topicName,
+                    title = "Quiz",
+                    showClose = true,
+                    onClose = onExit,
+                    onAboutClick = onAboutClick
+                )
+            }
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Primary)
+            }
+        }
+        return
+    }
+
+    if (uiState.questions.isEmpty()) {
+        Scaffold(
+            containerColor = AppBackground,
+            topBar = {
+                AppTopBar(
+                    title = uiState.topicName.ifBlank { "Quiz" },
                     showClose = true,
                     onClose = onExit,
                     onAboutClick = onAboutClick
@@ -61,16 +94,16 @@ fun QuizScreen(
         return
     }
 
-    val question = questions[currentIndex]
-    val completedCount = currentIndex + (if (hasSubmittedCurrent) 1 else 0)
-    val progressPercent = ((completedCount * 100) / questions.size)
+    val question = uiState.questions[uiState.currentIndex]
+    val completedCount = uiState.currentIndex + (if (uiState.hasSubmittedCurrent) 1 else 0)
+    val progressPercent = ((completedCount * 100) / uiState.questions.size)
 
     Scaffold(
         containerColor = AppBackground,
         topBar = {
             Column {
                 AppTopBar(
-                    title = "Question ${currentIndex + 1} of ${questions.size}",
+                    title = "Question ${uiState.currentIndex + 1} of ${uiState.questions.size}",
                     showClose = true,
                     onClose = onExit,
                     onAboutClick = onAboutClick
@@ -86,7 +119,7 @@ fun QuizScreen(
                 .padding(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing16)
         ) {
             Text(
-                topicName,
+                uiState.topicName,
                 style = MaterialTheme.typography.bodySmall,
                 color = Primary,
                 fontWeight = FontWeight.Bold,
@@ -105,19 +138,19 @@ fun QuizScreen(
             Spacer(Modifier.height(Dimens.Spacing20))
 
             question.options.forEachIndexed { index, optionText ->
-                val isSelected = selectedOption == index
+                val isSelected = uiState.selectedOption == index
                 val isCorrectAnswer = index == question.correctIndex
 
                 val borderColor = when {
-                    !hasSubmittedCurrent && isSelected -> Primary
-                    hasSubmittedCurrent && isCorrectAnswer -> Success
-                    hasSubmittedCurrent && isSelected && !isCorrectAnswer -> ErrorColor
+                    !uiState.hasSubmittedCurrent && isSelected -> Primary
+                    uiState.hasSubmittedCurrent && isCorrectAnswer -> Success
+                    uiState.hasSubmittedCurrent && isSelected -> ErrorColor
                     else -> Border
                 }
                 val fillColor = when {
-                    !hasSubmittedCurrent && isSelected -> PrimaryTint
-                    hasSubmittedCurrent && isCorrectAnswer -> SuccessBackground
-                    hasSubmittedCurrent && isSelected && !isCorrectAnswer -> ErrorColor.copy(alpha = 0.08f)
+                    !uiState.hasSubmittedCurrent && isSelected -> PrimaryTint
+                    uiState.hasSubmittedCurrent && isCorrectAnswer -> SuccessBackground
+                    uiState.hasSubmittedCurrent && isSelected -> ErrorColor.copy(alpha = 0.08f)
                     else -> AppSurface
                 }
 
@@ -129,21 +162,28 @@ fun QuizScreen(
                         .clip(RoundedCornerShape(Dimens.CornerRadius14))
                         .background(fillColor)
                         .border(1.5.dp, borderColor, RoundedCornerShape(Dimens.CornerRadius14))
-                        .clickable(enabled = !hasSubmittedCurrent) { selectedOption = index }
+                        .clickable(enabled = !uiState.hasSubmittedCurrent) { onOptionSelected(index) }
                         .padding(Dimens.Spacing16)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected || (hasSubmittedCurrent && isCorrectAnswer)) borderColor else AppSurface)
-                    )
+                            .background(if (isSelected || (uiState.hasSubmittedCurrent && isCorrectAnswer)) borderColor else AppSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (uiState.hasSubmittedCurrent && isCorrectAnswer) {
+                            Icon(Icons.Filled.Check, contentDescription = "Correct", tint = AppSurface, modifier = Modifier.size(14.dp))
+                        } else if (uiState.hasSubmittedCurrent && isSelected && !isCorrectAnswer) {
+                            Icon(Icons.Filled.Close, contentDescription = "Incorrect", tint = AppSurface, modifier = Modifier.size(14.dp))
+                        }
+                    }
                     Spacer(Modifier.width(Dimens.Spacing12))
                     Text(optionText, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = TextPrimary)
                 }
             }
 
-            if (hasSubmittedCurrent) {
+            if (uiState.hasSubmittedCurrent) {
                 AppCard(backgroundColor = AccentBackground, modifier = Modifier.padding(top = Dimens.Spacing4)) {
                     Text(
                         question.explanation,
@@ -157,24 +197,15 @@ fun QuizScreen(
             Spacer(Modifier.weight(1f))
 
             PrimaryButton(
-                text = if (!hasSubmittedCurrent) "Submit answer"
-                else if (currentIndex == questions.lastIndex) "See results"
+                text = if (!uiState.hasSubmittedCurrent) "Submit answer"
+                else if (uiState.currentIndex == uiState.questions.lastIndex) "See results"
                 else "Next question",
-                enabled = hasSubmittedCurrent || selectedOption != null,
+                enabled = uiState.hasSubmittedCurrent || uiState.selectedOption != null,
                 onClick = {
-                    if (!hasSubmittedCurrent) {
-                        if (selectedOption != null) {
-                            hasSubmittedCurrent = true
-                            if (selectedOption == question.correctIndex) correctCount++
-                        }
+                    if (!uiState.hasSubmittedCurrent) {
+                        onSubmitAnswer()
                     } else {
-                        if (currentIndex == questions.lastIndex) {
-                            onQuizComplete(correctCount, questions.size)
-                        } else {
-                            currentIndex++
-                            selectedOption = null
-                            hasSubmittedCurrent = false
-                        }
+                        onNextQuestion()
                     }
                 }
             )
@@ -186,11 +217,13 @@ fun QuizScreen(
 @Composable
 fun QuizScreenPreview() {
     QuizRevisionAppTheme {
-        QuizScreen(
-            topicId = "t1_1",
+        QuizScreenContent(
+            uiState = QuizUiState(questions = emptyList()),
             onExit = {},
             onAboutClick = {},
-            onQuizComplete = { _, _ -> }
+            onOptionSelected = {},
+            onSubmitAnswer = {},
+            onNextQuestion = {}
         )
     }
 }

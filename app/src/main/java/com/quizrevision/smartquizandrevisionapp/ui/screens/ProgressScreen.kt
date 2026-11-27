@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -15,19 +16,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.data.model.QuizResult
 import com.quizrevision.smartquizandrevisionapp.navigation.Screen
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppBottomBar
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppCard
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppTopBar
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.ProgressUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.ProgressViewModel
 
-/**
- * Progress screen showing performance charts, quiz statistics, and recent results.
- */
 @Composable
 fun ProgressScreen(
+    viewModel: ProgressViewModel,
+    onAboutClick: () -> Unit,
+    onNavBarSelect: (String) -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    ProgressScreenContent(
+        uiState = uiState,
+        onAboutClick = onAboutClick,
+        onNavBarSelect = onNavBarSelect
+    )
+}
+
+@Composable
+fun ProgressScreenContent(
+    uiState: ProgressUiState,
     onAboutClick: () -> Unit,
     onNavBarSelect: (String) -> Unit
 ) {
@@ -59,7 +75,7 @@ fun ProgressScreen(
                         modifier = Modifier.fillMaxWidth().height(90.dp),
                         horizontalArrangement = Arrangement.spacedBy(Dimens.Spacing8)
                     ) {
-                        SampleData.weeklyScores.forEachIndexed { index, value ->
+                        uiState.weeklyScores.forEachIndexed { index, value ->
                             Column(
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 verticalArrangement = Arrangement.Bottom,
@@ -73,7 +89,7 @@ fun ProgressScreen(
                                         .background(Primary)
                                 )
                                 Spacer(Modifier.height(Dimens.Spacing4))
-                                Text(SampleData.weeklyLabels[index], fontSize = 10.sp, color = TextDim)
+                                Text(uiState.weeklyLabels.getOrElse(index) { "" }, fontSize = 10.sp, color = TextDim)
                             }
                         }
                     }
@@ -83,11 +99,11 @@ fun ProgressScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Spacing12), modifier = Modifier.padding(bottom = Dimens.Spacing16)) {
                     AppCard(modifier = Modifier.weight(1f)) {
-                        Text("${SampleData.quizzesCompletedCount()}", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                        Text("${uiState.totalQuizzesTaken}", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
                         Text("Quizzes taken", fontSize = 11.5.sp, color = TextDim)
                     }
                     AppCard(modifier = Modifier.weight(1f)) {
-                        Text("${SampleData.averageScorePercent()}%", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Primary)
+                        Text("${uiState.averageScorePercent}%", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Primary)
                         Text("Average score", fontSize = 11.5.sp, color = TextDim)
                     }
                 }
@@ -101,12 +117,24 @@ fun ProgressScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing4),
-                verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
-            ) {
-                items(SampleData.recentResults) { result -> ResultRow(result) }
+            if (uiState.recentResults.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(Dimens.Spacing24),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No quiz results yet. Take your first quiz to see your progress here!", color = TextDim, fontSize = 13.5.sp)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing4),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
+                ) {
+                    items(uiState.recentResults) { result -> ResultRow(result) }
+                }
             }
         }
     }
@@ -114,7 +142,7 @@ fun ProgressScreen(
 
 @Composable
 private fun ResultRow(result: QuizResult) {
-    val percent = (result.score * 100) / result.total
+    val percent = if (result.total > 0) (result.score * 100) / result.total else 0
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -137,7 +165,8 @@ private fun ResultRow(result: QuizResult) {
 @Composable
 fun ProgressScreenPreview() {
     QuizRevisionAppTheme {
-        ProgressScreen(
+        ProgressScreenContent(
+            uiState = ProgressUiState(totalQuizzesTaken = 2, averageScorePercent = 90),
             onAboutClick = {},
             onNavBarSelect = {}
         )

@@ -10,28 +10,44 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.R
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppCard
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppTopBar
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.AboutUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.AboutViewModel
 
-/**
- * About screen displaying application info, features, developer details, and version.
- */
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(
+    viewModel: AboutViewModel,
+    onBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    AboutScreenContent(
+        uiState = uiState,
+        onBack = onBack
+    )
+}
+
+@Composable
+fun AboutScreenContent(
+    uiState: AboutUiState,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
-    val versionName = getAppVersionName(context)
+    val versionName = uiState.appVersion.ifBlank { getAppVersionName(context) }
 
     Scaffold(
         containerColor = AppBackground,
@@ -202,6 +218,9 @@ private fun getAppVersionName(context: Context): String {
 @Composable
 fun AboutScreenPreview() {
     QuizRevisionAppTheme {
-        AboutScreen(onBack = {})
+        AboutScreenContent(
+            uiState = AboutUiState(),
+            onBack = {}
+        )
     }
 }

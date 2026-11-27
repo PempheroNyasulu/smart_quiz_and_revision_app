@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Quiz &amp; Revision</string>
+    <string name="about_title">About</string>
+    <string name="about_what_it_does">This app helps university students revise through multiple-choice quizzes, review answers with explanations, and track progress.</string>
+    <string name="about_key_features_title">Key features</string>
+    <string name="about_key_features_list">Course and topic selection\nMultiple-choice quizzes with instant feedback\nResults and answer review\nProgress tracking\nAI-assisted question generation\nOffline revision of saved content</string>
+    <string name="about_ai_title">About AI questions</string>
+    <string name="about_ai_desc">AI-generated questions may contain mistakes and should be checked against course materials. Generating them needs an internet connection; saved questions can be used offline.</string>
+    <string name="about_built_with">Built with Kotlin, Jetpack Compose, Material 3, and Navigation Compose.</string>
+    <string name="about_developer_title">Developer Information</string>
+    <string name="about_developer_name">Developer: Pemphero Nyasulu</string>
+    <string name="about_developer_course">Course: Mobile Applications Development</string>
+    <string name="about_developer_institution">Institution: University of Malawi</string>
+    <string name="about_developer_year">Academic year: 2026/2027</string>
+</resources>

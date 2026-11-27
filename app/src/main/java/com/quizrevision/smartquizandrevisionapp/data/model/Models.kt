@@ -40,6 +40,7 @@ data class QuizResult(
     val id: String,
     val courseName: String,
     val topicName: String,
+    val topicId: String = "",
     val score: Int,
     val total: Int,
     val date: String

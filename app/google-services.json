@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "188685981836",
+    "project_id": "quiz-and-revision-app",
+    "storage_bucket": "quiz-and-revision-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:188685981836:android:f775e739695a6bfd1bc3a9",
+        "android_client_info": {
+          "package_name": "com.quizrevision.smartquizandrevisionapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnisTTor5N_wElFg_ESUIz7_bvIzFLF-U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

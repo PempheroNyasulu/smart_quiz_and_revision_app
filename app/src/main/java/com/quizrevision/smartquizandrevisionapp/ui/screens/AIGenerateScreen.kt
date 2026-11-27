@@ -17,15 +17,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.data.model.Course
 import com.quizrevision.smartquizandrevisionapp.data.model.Question
-import com.quizrevision.smartquizandrevisionapp.data.model.QuestionSource
 import com.quizrevision.smartquizandrevisionapp.data.model.Topic
 import com.quizrevision.smartquizandrevisionapp.navigation.Screen
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppBottomBar
@@ -34,41 +33,69 @@ import com.quizrevision.smartquizandrevisionapp.ui.components.AppTopBar
 import com.quizrevision.smartquizandrevisionapp.ui.components.GhostButton
 import com.quizrevision.smartquizandrevisionapp.ui.components.PrimaryButton
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.AIGenerateUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.AIGenerateViewModel
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.GenerationStatus
+import com.quizrevision.smartquizandrevisionapp.util.NotificationHelper
 
-private enum class GenerationState { IDLE, LOADING, SUCCESS, OFFLINE_ERROR }
-
-/**
- * AI Question Generation screen with parameter selectors and primary button styling.
- */
 @Composable
 fun AIGenerateScreen(
+    viewModel: AIGenerateViewModel,
     onAboutClick: () -> Unit,
     onNavBarSelect: (String) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
-    val courses = SampleData.courses
-    var selectedCourse by remember { mutableStateOf(courses.first()) }
-    val topics = remember(selectedCourse) { SampleData.topicsFor(selectedCourse.id) }
-    var selectedTopic by remember { mutableStateOf(topics.firstOrNull() ?: Topic("t_default", selectedCourse.id, "General Practice", 10, 0)) }
-
-    LaunchedEffect(selectedCourse) {
-        val newTopics = SampleData.topicsFor(selectedCourse.id)
-        selectedTopic = newTopics.firstOrNull() ?: Topic("t_default", selectedCourse.id, "General Practice", 10, 0)
+    LaunchedEffect(uiState.generationStatus) {
+        if (uiState.generationStatus == GenerationStatus.SUCCESS && uiState.generatedQuestions.isNotEmpty()) {
+            val topicName = uiState.selectedTopic?.name ?: "Topic"
+            NotificationHelper.showGenerationCompletedNotification(
+                context = context,
+                topicName = topicName,
+                count = uiState.generatedQuestions.size
+            )
+        }
     }
 
+    AIGenerateScreenContent(
+        uiState = uiState,
+        onCourseSelected = { viewModel.selectCourse(it) },
+        onTopicSelected = { viewModel.selectTopic(it) },
+        onDifficultySelected = { viewModel.selectDifficulty(it) },
+        onCountSelected = { viewModel.selectCount(it) },
+        onGenerate = {
+            val topicName = uiState.selectedTopic?.name ?: "Topic"
+            NotificationHelper.showGenerationStartedNotification(
+                context = context,
+                topicName = topicName,
+                count = uiState.selectedCount,
+                difficulty = uiState.selectedDifficulty
+            )
+            viewModel.generateQuestions()
+        },
+        onSave = { viewModel.saveQuestions() },
+        onDiscard = { viewModel.discardQuestions() },
+        onAboutClick = onAboutClick,
+        onNavBarSelect = onNavBarSelect
+    )
+}
+
+@Composable
+fun AIGenerateScreenContent(
+    uiState: AIGenerateUiState,
+    onCourseSelected: (Course) -> Unit,
+    onTopicSelected: (Topic) -> Unit,
+    onDifficultySelected: (String) -> Unit,
+    onCountSelected: (Int) -> Unit,
+    onGenerate: () -> Unit,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onAboutClick: () -> Unit,
+    onNavBarSelect: (String) -> Unit
+) {
     val difficulties = listOf("Easy", "Medium", "Hard")
-    var selectedDifficulty by remember { mutableStateOf("Medium") }
-
-    val counts = listOf("3 questions", "5 questions", "10 questions")
-    var selectedCount by remember { mutableStateOf("5 questions") }
-
-    var state by remember { mutableStateOf(GenerationState.IDLE) }
-    var generatedQuestions by remember { mutableStateOf<List<Question>>(emptyList()) }
-    var savedSuccess by remember { mutableStateOf(false) }
+    val counts = listOf(3, 5, 10)
 
     var courseExpanded by remember { mutableStateOf(false) }
     var topicExpanded by remember { mutableStateOf(false) }
@@ -77,7 +104,6 @@ fun AIGenerateScreen(
 
     Scaffold(
         containerColor = AppBackground,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             AppTopBar(
                 title = "Generate with AI",
@@ -102,95 +128,86 @@ fun AIGenerateScreen(
                 modifier = Modifier.padding(bottom = Dimens.Spacing16)
             )
 
+            if (uiState.isOffline) {
+                OfflineBanner()
+                Spacer(Modifier.height(Dimens.Spacing12))
+            }
+
             // Course Selector
             SelectorDropdownRow(
                 label = "Course",
-                selectedText = selectedCourse.name,
+                selectedText = uiState.selectedCourse?.name ?: "Select Course",
                 expanded = courseExpanded,
                 onExpandedChange = { courseExpanded = it },
-                items = courses,
+                items = uiState.courses,
                 itemText = { it.name },
-                onItemSelected = { selectedCourse = it; courseExpanded = false }
+                onItemSelected = { onCourseSelected(it); courseExpanded = false }
             )
 
             // Topic Selector
             SelectorDropdownRow(
                 label = "Topic",
-                selectedText = selectedTopic.name,
+                selectedText = uiState.selectedTopic?.name ?: "Select Topic",
                 expanded = topicExpanded,
                 onExpandedChange = { topicExpanded = it },
-                items = topics,
+                items = uiState.topics,
                 itemText = { it.name },
-                onItemSelected = { selectedTopic = it; topicExpanded = false }
+                onItemSelected = { onTopicSelected(it); topicExpanded = false }
             )
 
             // Difficulty Selector
             SelectorDropdownRow(
                 label = "Difficulty",
-                selectedText = selectedDifficulty,
+                selectedText = uiState.selectedDifficulty,
                 expanded = difficultyExpanded,
                 onExpandedChange = { difficultyExpanded = it },
                 items = difficulties,
                 itemText = { it },
-                onItemSelected = { selectedDifficulty = it; difficultyExpanded = false }
+                onItemSelected = { onDifficultySelected(it); difficultyExpanded = false }
             )
 
             // Number of Questions Selector
             SelectorDropdownRow(
                 label = "Number of questions",
-                selectedText = selectedCount,
+                selectedText = "${uiState.selectedCount} questions",
                 expanded = countExpanded,
                 onExpandedChange = { countExpanded = it },
                 items = counts,
-                itemText = { it },
-                onItemSelected = { selectedCount = it; countExpanded = false }
+                itemText = { "$it questions" },
+                onItemSelected = { onCountSelected(it); countExpanded = false }
             )
 
             Spacer(Modifier.height(Dimens.Spacing8))
 
             PrimaryButton(
-                text = if (state == GenerationState.LOADING) "Generating AI Questions…" else "Generate questions",
-                onClick = {
-                    if (state != GenerationState.LOADING) {
-                        state = GenerationState.LOADING
-                        savedSuccess = false
-                        scope.launch {
-                            val countInt = selectedCount.takeWhile { it.isDigit() }.toIntOrNull() ?: 5
-                            delay(1400)
-                            generatedQuestions = generateAiQuestions(selectedTopic.id, selectedTopic.name, selectedDifficulty, countInt)
-                            state = GenerationState.SUCCESS
-                        }
-                    }
-                },
+                text = if (uiState.generationStatus == GenerationStatus.LOADING) "Generating AI Questions…" else "Generate questions",
+                enabled = !uiState.isOffline && uiState.generationStatus != GenerationStatus.LOADING,
+                onClick = onGenerate,
                 modifier = Modifier.padding(bottom = Dimens.Spacing20),
                 leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
 
-            when (state) {
-                GenerationState.SUCCESS -> {
+            when (uiState.generationStatus) {
+                GenerationStatus.SUCCESS -> {
                     GeneratedQuestionPreviewList(
-                        questions = generatedQuestions,
-                        savedSuccess = savedSuccess,
-                        onSave = {
-                            SampleData.addAiQuestions(selectedTopic.id, generatedQuestions)
-                            savedSuccess = true
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Successfully saved ${generatedQuestions.size} questions to local storage for '${selectedTopic.name}'!")
-                            }
-                        },
-                        onDiscard = {
-                            state = GenerationState.IDLE
-                            generatedQuestions = emptyList()
-                        }
+                        questions = uiState.generatedQuestions,
+                        topicName = uiState.selectedTopic?.name ?: "Topic",
+                        savedSuccess = uiState.isSaved,
+                        onSave = onSave,
+                        onDiscard = onDiscard
                     )
                 }
-                GenerationState.OFFLINE_ERROR -> OfflineBanner()
-                GenerationState.LOADING -> {
+                GenerationStatus.LOADING -> {
                     Box(modifier = Modifier.fillMaxWidth().padding(Dimens.Spacing32), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Accent)
                     }
                 }
-                GenerationState.IDLE -> { /* nothing yet */ }
+                GenerationStatus.ERROR -> {
+                    uiState.errorMessage?.let { errorMsg ->
+                        ErrorCard(message = errorMsg)
+                    }
+                }
+                GenerationStatus.IDLE -> { /* idle */ }
             }
 
             Spacer(Modifier.height(Dimens.Spacing24))
@@ -204,7 +221,7 @@ fun AIGenerateScreen(
                     modifier = Modifier.padding(bottom = Dimens.Spacing4)
                 )
                 Text(
-                    "API keys are never exposed in client source code. For production LLM integration, requests route through a secure backend proxy (e.g., Ktor / Node.js) holding credentials safely as environment variables.",
+                    "API keys are never exposed in client source code. Request payload and headers sanitize credentials. Reads API key safely from local.properties via BuildConfig.",
                     fontSize = 12.sp,
                     color = TextDim,
                     lineHeight = 17.sp
@@ -266,49 +283,10 @@ private fun <T> SelectorDropdownRow(
     }
 }
 
-private fun generateAiQuestions(topicId: String, topicName: String, difficulty: String, count: Int): List<Question> {
-    val samplePool = listOf(
-        Question(
-            id = "ai_q_${System.currentTimeMillis()}_1",
-            topicId = topicId,
-            text = "In $topicName ($difficulty level), which core principle ensures robust error handling and maintainability?",
-            options = listOf("Separation of concerns & structured state", "Hardcoding all logic in UI views", "Ignoring exceptions silently", "Using global mutable singletons"),
-            correctIndex = 0,
-            explanation = "Separation of concerns allows clean isolation of data models, view state, and UI components.",
-            source = QuestionSource.AI_GENERATED
-        ),
-        Question(
-            id = "ai_q_${System.currentTimeMillis()}_2",
-            topicId = topicId,
-            text = "What is a primary advantage of asynchronous execution when handling data streams in $topicName?",
-            options = listOf("Preventing thread starvation and UI stutter", "Freezing the application until completion", "Consuming maximum CPU cycles", "Bypassing operating system security"),
-            correctIndex = 0,
-            explanation = "Asynchronous processing keeps the main thread responsive, preventing UI freezes and application not responding (ANR) dialogs.",
-            source = QuestionSource.AI_GENERATED
-        ),
-        Question(
-            id = "ai_q_${System.currentTimeMillis()}_3",
-            topicId = topicId,
-            text = "When reviewing best practices for $topicName, how should sensitive configuration data be handled?",
-            options = listOf("Stored securely in encrypted local storage or backend environment variables", "Hardcoded directly in public source files", "Printed in plain text logs", "Embedded in UI strings"),
-            correctIndex = 0,
-            explanation = "Hardcoding secrets in source files poses severe security risks; encrypted local storage or secure environment configuration must be used.",
-            source = QuestionSource.AI_GENERATED
-        )
-    )
-
-    return (1..count).map { idx ->
-        val template = samplePool[(idx - 1) % samplePool.size]
-        template.copy(
-            id = "ai_q_${System.currentTimeMillis()}_$idx",
-            text = "${template.text} [AI Generated - $topicName]"
-        )
-    }
-}
-
 @Composable
 private fun GeneratedQuestionPreviewList(
     questions: List<Question>,
+    topicName: String,
     savedSuccess: Boolean,
     onSave: () -> Unit,
     onDiscard: () -> Unit
@@ -331,6 +309,17 @@ private fun GeneratedQuestionPreviewList(
                     Spacer(Modifier.width(Dimens.Spacing4))
                     Text("Saved to local storage", fontSize = 12.sp, color = Success, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+
+        if (savedSuccess) {
+            AppCard(backgroundColor = SuccessBackground, modifier = Modifier.fillMaxWidth().padding(bottom = Dimens.Spacing12)) {
+                Text(
+                    "Successfully saved ${questions.size} questions to local storage for '$topicName'!",
+                    color = Success,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -362,8 +351,9 @@ private fun GeneratedQuestionPreviewList(
             GhostButton(text = "Discard", onClick = onDiscard, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(Dimens.Spacing12))
             PrimaryButton(
-                text = if (savedSuccess) "Saved ✓" else "Add to my questions",
+                text = if (savedSuccess) "Saved" else "Add to my questions",
                 onClick = onSave,
+                enabled = !savedSuccess,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -391,11 +381,32 @@ private fun OfflineBanner() {
     }
 }
 
+
+@Composable
+private fun ErrorCard(message: String) {
+    AppCard(backgroundColor = OfflineBannerBackground, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            message,
+            color = ErrorColor,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp
+        )
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun AIGenerateScreenPreview() {
     QuizRevisionAppTheme {
-        AIGenerateScreen(
+        AIGenerateScreenContent(
+            uiState = AIGenerateUiState(),
+            onCourseSelected = {},
+            onTopicSelected = {},
+            onDifficultySelected = {},
+            onCountSelected = {},
+            onGenerate = {},
+            onSave = {},
+            onDiscard = {},
             onAboutClick = {},
             onNavBarSelect = {}
         )

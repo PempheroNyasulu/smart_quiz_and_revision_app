@@ -86,7 +86,7 @@ fun AppTopBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MenuBook,
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
                             contentDescription = null,
                             tint = AppSurface,
                             modifier = Modifier.size(18.dp)

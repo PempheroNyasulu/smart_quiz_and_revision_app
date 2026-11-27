@@ -7,20 +7,43 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.navigation.Screen
 import com.quizrevision.smartquizandrevisionapp.ui.components.*
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.HomeUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.HomeViewModel
 
 @Composable
 fun HomeScreen(
+    viewModel: HomeViewModel,
     onBrowseCourses: () -> Unit,
-    onResumeQuiz: () -> Unit,
+    onResumeQuiz: (topicId: String) -> Unit,
+    onAboutClick: () -> Unit,
+    onNavBarSelect: (String) -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    HomeScreenContent(
+        uiState = uiState,
+        onBrowseCourses = onBrowseCourses,
+        onResumeQuiz = onResumeQuiz,
+        onAboutClick = onAboutClick,
+        onNavBarSelect = onNavBarSelect
+    )
+}
+
+@Composable
+fun HomeScreenContent(
+    uiState: HomeUiState,
+    onBrowseCourses: () -> Unit,
+    onResumeQuiz: (topicId: String) -> Unit,
     onAboutClick: () -> Unit,
     onNavBarSelect: (String) -> Unit
 ) {
@@ -91,24 +114,27 @@ fun HomeScreen(
                         modifier = Modifier.padding(top = Dimens.Spacing4)
                     )
                     Text(
-                        "Threading & Services",
+                        uiState.recentTopicName ?: "Threading & Services",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextDim,
                         modifier = Modifier.padding(bottom = Dimens.Spacing12)
                     )
                     ThinProgressBar(percent = 65, modifier = Modifier.padding(bottom = Dimens.Spacing12))
-                    PrimaryButton(text = "Revise Now", onClick = onResumeQuiz)
+                    PrimaryButton(
+                        text = if (uiState.totalQuizzesTaken > 0) "Revise Now" else "Start your first quiz",
+                        onClick = { onResumeQuiz(uiState.recentTopicId ?: "t2_3") }
+                    )
                 }
 
                 Spacer(Modifier.height(Dimens.Spacing16))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Spacing12)) {
                     AppCard(modifier = Modifier.weight(1f)) {
-                        Text("${SampleData.quizzesCompletedCount()}", style = MaterialTheme.typography.headlineSmall, fontSize = 22.sp)
+                        Text("${uiState.totalQuizzesTaken}", style = MaterialTheme.typography.headlineSmall, fontSize = 22.sp)
                         Text("Quizzes completed", style = MaterialTheme.typography.bodySmall, color = TextDim)
                     }
                     AppCard(modifier = Modifier.weight(1f)) {
-                        Text("${SampleData.averageScorePercent()}%", style = MaterialTheme.typography.headlineSmall, fontSize = 22.sp, color = Primary)
+                        Text("${uiState.averageScorePercent}%", style = MaterialTheme.typography.headlineSmall, fontSize = 22.sp, color = Primary)
                         Text("Average score", style = MaterialTheme.typography.bodySmall, color = TextDim)
                     }
                 }
@@ -144,7 +170,8 @@ fun HomeScreen(
 @Composable
 fun HomeScreenPreview() {
     QuizRevisionAppTheme {
-        HomeScreen(
+        HomeScreenContent(
+            uiState = HomeUiState(totalQuizzesTaken = 4, averageScorePercent = 85),
             onBrowseCourses = {},
             onResumeQuiz = {},
             onAboutClick = {},

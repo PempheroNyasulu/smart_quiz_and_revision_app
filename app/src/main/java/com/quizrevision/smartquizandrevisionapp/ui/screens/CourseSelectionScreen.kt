@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,16 +18,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.data.model.Course
 import com.quizrevision.smartquizandrevisionapp.navigation.Screen
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppBottomBar
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppCard
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppTopBar
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.CourseSelectionUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.CourseSelectionViewModel
 
 @Composable
 fun CourseSelectionScreen(
+    viewModel: CourseSelectionViewModel,
+    onCourseSelected: (String) -> Unit,
+    onAboutClick: () -> Unit,
+    onNavBarSelect: (String) -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    CourseSelectionScreenContent(
+        uiState = uiState,
+        onCourseSelected = onCourseSelected,
+        onAboutClick = onAboutClick,
+        onNavBarSelect = onNavBarSelect
+    )
+}
+
+@Composable
+fun CourseSelectionScreenContent(
+    uiState: CourseSelectionUiState,
     onCourseSelected: (String) -> Unit,
     onAboutClick: () -> Unit,
     onNavBarSelect: (String) -> Unit
@@ -48,13 +69,19 @@ fun CourseSelectionScreen(
                 Text("Pick a course to see its revision topics", style = MaterialTheme.typography.bodyMedium, color = TextDim)
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing4),
-                verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
-            ) {
-                items(SampleData.courses) { course ->
-                    CourseRow(course = course, onClick = { onCourseSelected(course.id) })
+            if (uiState.isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primary)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing4),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
+                ) {
+                    items(uiState.courses) { course ->
+                        CourseRow(course = course, onClick = { onCourseSelected(course.id) })
+                    }
                 }
             }
         }
@@ -92,7 +119,8 @@ private fun CourseRow(course: Course, onClick: () -> Unit) {
 @Composable
 fun CourseSelectionScreenPreview() {
     QuizRevisionAppTheme {
-        CourseSelectionScreen(
+        CourseSelectionScreenContent(
+            uiState = CourseSelectionUiState(courses = emptyList()),
             onCourseSelected = {},
             onAboutClick = {},
             onNavBarSelect = {}

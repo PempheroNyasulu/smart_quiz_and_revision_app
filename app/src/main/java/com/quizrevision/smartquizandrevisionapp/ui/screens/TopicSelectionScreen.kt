@@ -11,34 +11,51 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.data.model.Topic
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppCard
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppTopBar
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.TopicSelectionUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.TopicSelectionViewModel
 
 @Composable
 fun TopicSelectionScreen(
-    courseId: String,
+    viewModel: TopicSelectionViewModel,
     onBack: () -> Unit,
     onAboutClick: () -> Unit,
     onTopicSelected: (String) -> Unit
 ) {
-    val courseName = SampleData.courseName(courseId)
-    val topics = SampleData.topicsFor(courseId)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    TopicSelectionScreenContent(
+        uiState = uiState,
+        onBack = onBack,
+        onAboutClick = onAboutClick,
+        onTopicSelected = onTopicSelected
+    )
+}
+
+@Composable
+fun TopicSelectionScreenContent(
+    uiState: TopicSelectionUiState,
+    onBack: () -> Unit,
+    onAboutClick: () -> Unit,
+    onTopicSelected: (String) -> Unit
+) {
     Scaffold(
         containerColor = AppBackground,
         topBar = {
             AppTopBar(
-                title = courseName.ifBlank { "Course" },
-                subtitle = "${topics.size} topics",
+                title = uiState.courseName.ifBlank { "Course" },
+                subtitle = "${uiState.topics.size} topics",
                 showBack = true,
                 onAboutClick = onAboutClick,
                 onBack = onBack
@@ -46,13 +63,19 @@ fun TopicSelectionScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing16),
-                verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
-            ) {
-                items(topics) { topic ->
-                    TopicRow(topic = topic, onClick = { onTopicSelected(topic.id) })
+            if (uiState.isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Primary)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = Dimens.Spacing24, vertical = Dimens.Spacing16),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
+                ) {
+                    items(uiState.topics) { topic ->
+                        TopicRow(topic = topic, onClick = { onTopicSelected(topic.id) })
+                    }
                 }
             }
         }
@@ -90,8 +113,8 @@ private fun TopicRow(topic: Topic, onClick: () -> Unit) {
 @Composable
 fun TopicSelectionScreenPreview() {
     QuizRevisionAppTheme {
-        TopicSelectionScreen(
-            courseId = "c1",
+        TopicSelectionScreenContent(
+            uiState = TopicSelectionUiState(courseName = "Mobile Applications Development", topics = emptyList()),
             onBack = {},
             onAboutClick = {},
             onTopicSelected = {}

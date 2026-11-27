@@ -8,7 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,42 +18,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quizrevision.smartquizandrevisionapp.data.SampleData
-import com.quizrevision.smartquizandrevisionapp.data.model.QuizResult
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quizrevision.smartquizandrevisionapp.ui.components.AppCard
 import com.quizrevision.smartquizandrevisionapp.ui.components.GhostButton
 import com.quizrevision.smartquizandrevisionapp.ui.components.PrimaryButton
 import com.quizrevision.smartquizandrevisionapp.ui.theme.*
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.ResultUiState
+import com.quizrevision.smartquizandrevisionapp.ui.viewmodel.ResultViewModel
 
-/**
- * Result screen showing score summary, percentage, and answer review dialog.
- */
 @Composable
 fun ResultScreen(
-    topicId: String,
-    score: Int,
-    total: Int,
+    viewModel: ResultViewModel,
     onBackToHome: () -> Unit
 ) {
-    val topicName = SampleData.topicName(topicId)
-    val courseName = SampleData.courseNameForTopic(topicId)
-    val percent = if (total > 0) (score * 100) / total else 0
-    val questions = remember(topicId) { SampleData.questionsFor(topicId) }
-    var showReviewDialog by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(topicId, score, total) {
-        SampleData.addQuizResult(
-            QuizResult(
-                id = "r_${System.currentTimeMillis()}",
-                courseName = courseName,
-                topicName = topicName,
-                score = score,
-                total = total,
-                date = "Just now"
-            )
-        )
-    }
+    ResultScreenContent(
+        uiState = uiState,
+        onShowReviewDialog = { viewModel.setShowReviewDialog(it) },
+        onBackToHome = onBackToHome
+    )
+}
 
+@Composable
+fun ResultScreenContent(
+    uiState: ResultUiState,
+    onShowReviewDialog: (Boolean) -> Unit,
+    onBackToHome: () -> Unit
+) {
     Scaffold(containerColor = AppBackground) { padding ->
         Column(
             modifier = Modifier
@@ -84,8 +77,8 @@ fun ResultScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("$score/$total", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
-                            Text("$percent% correct", color = TextDim, fontSize = 12.sp)
+                            Text("${uiState.score}/${uiState.total}", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
+                            Text("${uiState.percent}% correct", color = TextDim, fontSize = 12.sp)
                         }
                     }
                 }
@@ -93,12 +86,12 @@ fun ResultScreen(
                 Spacer(Modifier.height(Dimens.Spacing20))
 
                 Text(
-                    if (percent >= 70) "Nice work!" else "Good effort — keep practicing",
+                    if (uiState.percent >= 70) "Nice work!" else "Good effort — keep practicing",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
                 Text(
-                    "$topicName • $courseName",
+                    "${uiState.topicName} • ${uiState.courseName}",
                     color = TextDim,
                     fontSize = 13.5.sp,
                     textAlign = TextAlign.Center,
@@ -114,7 +107,7 @@ fun ResultScreen(
                         modifier = Modifier.padding(bottom = Dimens.Spacing4)
                     )
                     Text(
-                        "You answered $score out of $total questions correctly. Tap 'Review all answers' below to inspect each question and explanation in detail.",
+                        "You answered ${uiState.score} out of ${uiState.total} questions correctly. Tap 'Review all answers' below to inspect each question and explanation in detail.",
                         color = TextDim,
                         fontSize = 13.sp,
                         lineHeight = 19.sp
@@ -128,7 +121,7 @@ fun ResultScreen(
                         Icon(Icons.Filled.Check, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(Dimens.Spacing12))
                         Text(
-                            "$score of $total answered correctly on this topic.",
+                            "${uiState.score} of ${uiState.total} answered correctly on this topic.",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
@@ -138,15 +131,15 @@ fun ResultScreen(
             }
 
             Column(modifier = Modifier.padding(horizontal = Dimens.Spacing24).padding(bottom = Dimens.Spacing24)) {
-                PrimaryButton(text = "Review all answers", onClick = { showReviewDialog = true }, modifier = Modifier.padding(bottom = Dimens.Spacing12))
+                PrimaryButton(text = "Review all answers", onClick = { onShowReviewDialog(true) }, modifier = Modifier.padding(bottom = Dimens.Spacing12))
                 GhostButton(text = "Back to home", onClick = onBackToHome)
             }
         }
     }
 
-    if (showReviewDialog) {
+    if (uiState.showReviewDialog) {
         AlertDialog(
-            onDismissRequest = { showReviewDialog = false },
+            onDismissRequest = { onShowReviewDialog(false) },
             containerColor = AppSurface,
             title = { Text("Answer Review", fontWeight = FontWeight.Bold, color = TextPrimary) },
             text = {
@@ -157,7 +150,7 @@ fun ResultScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Dimens.Spacing12)
                 ) {
-                    questions.forEachIndexed { idx, q ->
+                    uiState.questions.forEachIndexed { idx, q ->
                         AppCard(modifier = Modifier.fillMaxWidth()) {
                             Text("Q${idx + 1}: ${q.text}", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.padding(bottom = Dimens.Spacing4))
                             Text("Correct Answer: ${q.options[q.correctIndex]}", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
@@ -168,7 +161,7 @@ fun ResultScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showReviewDialog = false }) {
+                TextButton(onClick = { onShowReviewDialog(false) }) {
                     Text("Close", fontWeight = FontWeight.Bold, color = Primary)
                 }
             }
@@ -180,10 +173,9 @@ fun ResultScreen(
 @Composable
 fun ResultScreenPreview() {
     QuizRevisionAppTheme {
-        ResultScreen(
-            topicId = "t1_1",
-            score = 8,
-            total = 10,
+        ResultScreenContent(
+            uiState = ResultUiState(score = 8, total = 10, percent = 80, topicName = "Threading & Services", courseName = "Mobile Applications Development"),
+            onShowReviewDialog = {},
             onBackToHome = {}
         )
     }
